@@ -46,6 +46,8 @@ export interface PortfolioProject {
   accent?: string;
   /** Exact MP4 filename inside public/videos/ for video projects */
   filename?: string;
+  /** Verified video runtime label (e.g. "0:15") */
+  duration?: string;
   thumbnailUrl: string;
   thumbnailAlt?: string;
   /** Video URL (MP4 or hosted stream) for video projects, or full preview image URL */

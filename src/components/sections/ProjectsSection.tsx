@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Film,
   Maximize2,
+  Pause,
   Play,
   Volume2,
   VolumeX,
@@ -45,15 +46,18 @@ const ShowreelCard: React.FC<{
 }> = ({ project, index, onOpen }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [videoMissing, setVideoMissing] = useState(false);
   const [tilt, setTilt] = useState({ rotateX: 0, rotateY: 0, glowX: 50, glowY: 50 });
 
   const accent = project.accent || ACCENT_FALLBACKS[index % ACCENT_FALLBACKS.length];
   const reelNumber = String(index + 1).padStart(2, '0');
+  const hasPoster = Boolean(project.posterUrl) && !posterFailed;
+  const hasVisualFrame = hasPoster || videoReady;
   const previewVideoSrc = project.mediaUrl ? `${project.mediaUrl}#t=0.1` : '';
 
-  // Lazy-load HTML5 video preview only when the card approaches the viewport
+  // Lazy-load card preview media only when approaching the viewport
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -115,7 +119,7 @@ const ShowreelCard: React.FC<{
         ref={containerRef}
         role="button"
         tabIndex={0}
-        aria-label={`Open ${project.title} video reel`}
+        aria-label={`Play ${project.title} video reel`}
         onClick={() => onOpen(project)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -142,7 +146,7 @@ const ShowreelCard: React.FC<{
 
         {/* Consistent 4:5 Cinematic Showreel Frame */}
         <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-white/10 bg-[#080810]">
-          {/* Luxurious Atmospheric Backing (shown before video loads or when MP4 is not yet uploaded) */}
+          {/* Atmospheric Backing (shown before preview loads or when MP4 is awaiting sync) */}
           <div
             aria-hidden="true"
             className="bg-architectural-grid absolute inset-0 opacity-60"
@@ -165,26 +169,39 @@ const ShowreelCard: React.FC<{
             }}
           />
 
-          {/* Lazy-Loaded Muted HTML5 Preview Frame (No autoplay with sound) */}
-          {inView && previewVideoSrc && !videoMissing && (
-            <video
-              src={previewVideoSrc}
-              poster={project.posterUrl || undefined}
-              muted
-              playsInline
-              preload="metadata"
-              tabIndex={-1}
-              aria-hidden="true"
-              onLoadedData={() => setVideoReady(true)}
-              onError={() => setVideoMissing(true)}
-              className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ease-out group-hover:scale-105 ${
-                videoReady ? 'opacity-100' : 'opacity-0'
-              }`}
+          {/* Fast Lazy-Loaded Real Poster Frame (avoids upfront MP4 downloads on page load) */}
+          {hasPoster ? (
+            <img
+              src={project.posterUrl}
+              alt={project.thumbnailAlt || `${project.title} video thumbnail`}
+              loading="lazy"
+              decoding="async"
+              onError={() => setPosterFailed(true)}
+              className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
             />
+          ) : (
+            /* Automatic lazy HTML5 video frame fallback once missing MP4 files are added */
+            inView &&
+            previewVideoSrc &&
+            !videoMissing && (
+              <video
+                src={previewVideoSrc}
+                muted
+                playsInline
+                preload="metadata"
+                tabIndex={-1}
+                aria-hidden="true"
+                onLoadedData={() => setVideoReady(true)}
+                onError={() => setVideoMissing(true)}
+                className={`absolute inset-0 h-full w-full object-cover transition-all duration-700 ease-out group-hover:scale-105 ${
+                  videoReady ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            )
           )}
 
           {/* Subtle Editorial Watermark Index When No Video Frame Is Active */}
-          {!videoReady && (
+          {!hasVisualFrame && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-6 text-center"
@@ -196,7 +213,7 @@ const ShowreelCard: React.FC<{
           )}
 
           {/* Dark Scrim for Clean Readability */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080810]/90 via-[#080810]/20 to-[#080810]/45" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080810]/88 via-[#080810]/15 to-[#080810]/45" />
 
           {/* Top Metadata Bar */}
           <div className="absolute left-3.5 right-3.5 top-3.5 z-10 flex items-center justify-between gap-2">
@@ -204,27 +221,27 @@ const ShowreelCard: React.FC<{
               <Film className="h-3 w-3 shrink-0" style={{ color: accent }} />
               {project.formatLabel || 'Showreel'}
             </span>
-            <span className="font-mono text-[11px] tabular-nums text-[#B8B8C8]/90">
-              {reelNumber}
+            <span className="rounded-md bg-[#080810]/70 px-2 py-0.5 font-mono text-[10px] tabular-nums text-white/90 backdrop-blur-sm">
+              {project.duration || reelNumber}
             </span>
           </div>
 
           {/* Center Click-to-Play Trigger */}
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
             <span
-              className="flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#080810]/70 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.8)] backdrop-blur-md transition-all duration-300 group-hover:scale-110 group-hover:bg-[#080810]/85"
+              className="flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-[#080810]/68 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.8)] backdrop-blur-md transition-all duration-300 group-hover:scale-110 group-hover:bg-[#080810]/88"
               style={{
-                boxShadow: `0 0 0 1px ${accent}33, 0 14px 36px -12px rgba(0,0,0,0.85)`,
+                boxShadow: `0 0 0 1px ${accent}44, 0 14px 36px -12px rgba(0,0,0,0.85)`,
               }}
             >
               <Play className="ml-0.5 h-5 w-5 fill-white text-white transition-transform duration-300 group-hover:scale-105" />
             </span>
           </div>
 
-          {/* Subtle Bottom Readiness Label when MP4 has not been uploaded yet */}
-          {videoMissing && (
+          {/* Subtle Bottom Readiness Label when MP4 has not been synced yet */}
+          {!hasPoster && videoMissing && (
             <div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-10 flex items-center justify-center">
-              <span className="rounded-md border border-white/10 bg-[#080810]/80 px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-[#B8B8C8] uppercase backdrop-blur-sm">
+              <span className="rounded-md border border-white/12 bg-[#080810]/82 px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-[#B8B8C8] uppercase backdrop-blur-sm">
                 MP4 Asset Pending
               </span>
             </div>
@@ -277,6 +294,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoError, setVideoError] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const accent = project.accent || '#12DDF5';
   const currentIndex = projects.findIndex((item) => item.id === project.id);
@@ -297,6 +315,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
   useEffect(() => {
     setVideoError(false);
     setIsMuted(false);
+    setIsPlaying(false);
   }, [project.id]);
 
   useEffect(() => {
@@ -320,6 +339,18 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentIndex, hasMultiple, onClose, onSelectProject, projects]);
+
+  const handleTogglePlay = () => {
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    if (videoEl.paused || videoEl.ended) {
+      videoEl.play().catch(() => {
+        // Ignore playback rejection if browser blocks programmatic play
+      });
+    } else {
+      videoEl.pause();
+    }
+  };
 
   const handleToggleMute = () => {
     const videoEl = videoRef.current;
@@ -445,13 +476,34 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
                   playsInline
                   preload="metadata"
                   muted={isMuted}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onEnded={() => setIsPlaying(false)}
                   onVolumeChange={(e) => setIsMuted(e.currentTarget.muted)}
                   onError={() => setVideoError(true)}
                   className="max-h-[60vh] w-auto max-w-full rounded-xl border border-white/12 bg-black object-contain shadow-[0_24px_64px_-16px_rgba(0,0,0,0.9)]"
                 />
 
-                {/* Supplementary Sound & Fullscreen Action Bar */}
+                {/* Supplementary Play/Pause, Sound & Fullscreen Action Bar */}
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleTogglePlay}
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#12DDF5]/40 bg-[#11111F] px-3.5 py-2 font-mono text-[11px] tracking-[0.1em] text-white uppercase transition-colors hover:border-[#12DDF5] hover:text-[#12DDF5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12DDF5]"
+                  >
+                    {isPlaying ? (
+                      <>
+                        <Pause className="h-3.5 w-3.5 text-[#12DDF5]" />
+                        <span>Pause</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3.5 w-3.5 fill-current text-[#12DDF5]" />
+                        <span>Play</span>
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleToggleMute}
