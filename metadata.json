@@ -1,0 +1,6 @@
+{
+  "name": "Aura Web Studios",
+  "description": "The future, engineered in 3D. An immersive luxury digital innovation agency showcasing interactive WebGL experiences, AI systems, mobile products, and concept labs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
