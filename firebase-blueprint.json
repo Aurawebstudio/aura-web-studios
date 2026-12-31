@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "PortfolioProject": {
+      "title": "PortfolioProject",
+      "description": "A showcase entry displayed in THE AURA SHOWREEL (published entries only for public visitors) and managed via the admin-only /admin console.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Display title of the portfolio project.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "projectType": {
+          "type": "string",
+          "description": "High-level format classification.",
+          "enum": [
+            "AI UGC Videos",
+            "Product Advertisements",
+            "Websites",
+            "AI Solutions",
+            "Mobile Applications",
+            "Creative Experiments"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "description": "Primary display category badge.",
+          "enum": [
+            "AI UGC",
+            "Product Advertisements",
+            "Beauty & Skincare",
+            "Jewellery & Luxury",
+            "Food & Lifestyle",
+            "Websites",
+            "AI Solutions",
+            "Mobile Applications",
+            "Creative Experiments"
+          ]
+        },
+        "categories": {
+          "type": "array",
+          "description": "Bounded list (1 to 6) of filter categories this project matches."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short factual project description.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "videoUrl": {
+          "type": "string",
+          "description": "Optional local /videos/... path or external https:// video URL.",
+          "maxLength": 500,
+          "pattern": "^(|/[^/\\s][^\\s]*|https://[^\\s]+)$"
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Optional external https:// live site or demo URL.",
+          "maxLength": 500,
+          "pattern": "^(|https://[^\\s]+)$"
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Optional local /videos/posters/... path or external https:// image URL.",
+          "maxLength": 500,
+          "pattern": "^(|/[^/\\s][^\\s]*|https://[^\\s]+)$"
+        },
+        "techStack": {
+          "type": "array",
+          "description": "Optional bounded list (up to 12) of technologies or production tools."
+        },
+        "duration": {
+          "type": "string",
+          "description": "Optional runtime label (e.g. 0:15).",
+          "maxLength": 20
+        },
+        "formatLabel": {
+          "type": "string",
+          "description": "Optional short card badge label (e.g. Luxury Film).",
+          "maxLength": 40
+        },
+        "accent": {
+          "type": "string",
+          "description": "Optional Neon Aurora hex accent color.",
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the project is highlighted as featured."
+        },
+        "status": {
+          "type": "string",
+          "description": "Visibility status; drafts are strictly unreadable by non-admin visitors.",
+          "enum": ["published", "draft"]
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Deterministic display order managed by admin."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "UID of the verified admin who created the document (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "projectType",
+        "category",
+        "categories",
+        "description",
+        "featured",
+        "status",
+        "sortOrder",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/PortfolioProject"
+      },
+      "description": "Dynamic Aura Web Studios portfolio projects. Public visitors can only read documents with status == 'published'. Only verified admin aurawebstudio.team@gmail.com can read drafts or create/update/delete documents."
+    }
+  }
+}

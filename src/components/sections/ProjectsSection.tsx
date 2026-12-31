@@ -1,18 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
+  Cpu,
+  ExternalLink,
   Film,
+  Globe,
   Maximize2,
   Pause,
   Play,
+  Smartphone,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { PORTFOLIO_PROJECTS } from '../../data/studioData';
+import {
+  fetchPublishedProjects,
+  getNormalizedStaticProjects,
+} from '../../services/portfolioService';
 import type { PortfolioFilter, PortfolioProject } from '../../types';
 import { MagneticButton } from '../ui/MagneticButton';
 
@@ -20,13 +28,20 @@ interface ProjectsSectionProps {
   onStartWithProject: (projectTitle: string) => void;
 }
 
-const FILTERS: PortfolioFilter[] = [
+const BASE_FILTERS: PortfolioFilter[] = [
   'All',
   'AI UGC',
   'Product Advertisements',
   'Beauty & Skincare',
   'Jewellery & Luxury',
   'Food & Lifestyle',
+];
+
+const EXTRA_CATEGORY_FILTERS: PortfolioFilter[] = [
+  'Websites',
+  'AI Solutions',
+  'Mobile Applications',
+  'Creative Experiments',
 ];
 
 const ACCENT_FALLBACKS = ['#12DDF5', '#B52BDF', '#F02A9B', '#2878FF', '#762BEE'];
@@ -37,6 +52,15 @@ const matchesFilter = (project: PortfolioProject, filter: PortfolioFilter): bool
     return project.categories.includes(filter);
   }
   return project.category === filter;
+};
+
+const getProjectIcon = (project: PortfolioProject) => {
+  const videoSrc = project.videoUrl || project.mediaUrl;
+  if (videoSrc) return Film;
+  if (project.projectType === 'AI Solutions' || project.type === 'ai-solution') return Cpu;
+  if (project.projectType === 'Mobile Applications') return Smartphone;
+  if (project.projectType === 'Creative Experiments') return Sparkles;
+  return Globe;
 };
 
 const ShowreelCard: React.FC<{
@@ -53,9 +77,13 @@ const ShowreelCard: React.FC<{
 
   const accent = project.accent || ACCENT_FALLBACKS[index % ACCENT_FALLBACKS.length];
   const reelNumber = String(index + 1).padStart(2, '0');
-  const hasPoster = Boolean(project.posterUrl) && !posterFailed;
+  const videoSrc = project.videoUrl || project.mediaUrl || '';
+  const hasVideo = Boolean(videoSrc);
+  const posterSrc = project.posterUrl || project.thumbnailUrl || '';
+  const hasPoster = Boolean(posterSrc) && !posterFailed;
   const hasVisualFrame = hasPoster || videoReady;
-  const previewVideoSrc = project.mediaUrl ? `${project.mediaUrl}#t=0.1` : '';
+  const previewVideoSrc = hasVideo ? `${videoSrc}#t=0.1` : '';
+  const CardIcon = getProjectIcon(project);
 
   // Lazy-load card preview media only when approaching the viewport
   useEffect(() => {
@@ -119,7 +147,7 @@ const ShowreelCard: React.FC<{
         ref={containerRef}
         role="button"
         tabIndex={0}
-        aria-label={`Play ${project.title} video reel`}
+        aria-label={hasVideo ? `Play ${project.title} video reel` : `View ${project.title} details`}
         onClick={() => onOpen(project)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -146,7 +174,7 @@ const ShowreelCard: React.FC<{
 
         {/* Consistent 4:5 Cinematic Showreel Frame */}
         <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-white/10 bg-[#080810]">
-          {/* Atmospheric Backing (shown before preview loads or when MP4 is awaiting sync) */}
+          {/* Atmospheric Backing */}
           <div
             aria-hidden="true"
             className="bg-architectural-grid absolute inset-0 opacity-60"
@@ -169,18 +197,18 @@ const ShowreelCard: React.FC<{
             }}
           />
 
-          {/* Fast Lazy-Loaded Real Poster Frame (avoids upfront MP4 downloads on page load) */}
+          {/* Fast Lazy-Loaded Real Poster Frame */}
           {hasPoster ? (
             <img
-              src={project.posterUrl}
-              alt={project.thumbnailAlt || `${project.title} video thumbnail`}
+              src={posterSrc}
+              alt={project.thumbnailAlt || `${project.title} preview thumbnail`}
               loading="lazy"
               decoding="async"
+              referrerPolicy="no-referrer"
               onError={() => setPosterFailed(true)}
               className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
             />
           ) : (
-            /* Automatic lazy HTML5 video frame fallback once missing MP4 files are added */
             inView &&
             previewVideoSrc &&
             !videoMissing && (
@@ -200,7 +228,7 @@ const ShowreelCard: React.FC<{
             )
           )}
 
-          {/* Subtle Editorial Watermark Index When No Video Frame Is Active */}
+          {/* Subtle Editorial Watermark Index When No Preview Frame Is Active */}
           {!hasVisualFrame && (
             <div
               aria-hidden="true"
@@ -212,37 +240,39 @@ const ShowreelCard: React.FC<{
             </div>
           )}
 
-          {/* Dark Scrim for Clean Readability */}
+          {/* Dark Scrim */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080810]/88 via-[#080810]/15 to-[#080810]/45" />
 
           {/* Top Metadata Bar */}
           <div className="absolute left-3.5 right-3.5 top-3.5 z-10 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#080810]/75 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-white uppercase backdrop-blur-sm">
-              <Film className="h-3 w-3 shrink-0" style={{ color: accent }} />
-              {project.formatLabel || 'Showreel'}
+              <CardIcon className="h-3 w-3 shrink-0" style={{ color: accent }} />
+              {project.formatLabel || project.projectType || 'Showreel'}
             </span>
             <span className="rounded-md bg-[#080810]/70 px-2 py-0.5 font-mono text-[10px] tabular-nums text-white/90 backdrop-blur-sm">
               {project.duration || reelNumber}
             </span>
           </div>
 
-          {/* Center Click-to-Play Trigger */}
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-            <span
-              className="flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-[#080810]/68 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.8)] backdrop-blur-md transition-all duration-300 group-hover:scale-110 group-hover:bg-[#080810]/88"
-              style={{
-                boxShadow: `0 0 0 1px ${accent}44, 0 14px 36px -12px rgba(0,0,0,0.85)`,
-              }}
-            >
-              <Play className="ml-0.5 h-5 w-5 fill-white text-white transition-transform duration-300 group-hover:scale-105" />
-            </span>
-          </div>
+          {/* Center Click-to-Play Trigger (only for video projects) */}
+          {hasVideo && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+              <span
+                className="flex h-14 w-14 items-center justify-center rounded-full border border-white/30 bg-[#080810]/68 shadow-[0_12px_36px_-10px_rgba(0,0,0,0.8)] backdrop-blur-md transition-all duration-300 group-hover:scale-110 group-hover:bg-[#080810]/88"
+                style={{
+                  boxShadow: `0 0 0 1px ${accent}44, 0 14px 36px -12px rgba(0,0,0,0.85)`,
+                }}
+              >
+                <Play className="ml-0.5 h-5 w-5 fill-white text-white transition-transform duration-300 group-hover:scale-105" />
+              </span>
+            </div>
+          )}
 
-          {/* Subtle Bottom Readiness Label when MP4 has not been synced yet */}
-          {!hasPoster && videoMissing && (
+          {/* Subtle Bottom Readiness Label when MP4 fails */}
+          {!hasPoster && hasVideo && videoMissing && (
             <div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-10 flex items-center justify-center">
               <span className="rounded-md border border-white/12 bg-[#080810]/82 px-2.5 py-1 font-mono text-[10px] tracking-[0.1em] text-[#B8B8C8] uppercase backdrop-blur-sm">
-                MP4 Asset Pending
+                Preview Unavailable
               </span>
             </div>
           )}
@@ -264,7 +294,7 @@ const ShowreelCard: React.FC<{
 
           <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3">
             <span className="font-mono text-[10px] tracking-[0.12em] text-[#B8B8C8]/80 uppercase">
-              Click to Watch
+              {hasVideo ? 'Click to Watch' : 'View Project'}
             </span>
             <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/12 text-white/75 transition-all duration-250 group-hover:border-transparent group-hover:bg-gradient-to-br group-hover:from-[#12DDF5] group-hover:via-[#762BEE] group-hover:to-[#F02A9B] group-hover:text-white">
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -299,6 +329,9 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
   const accent = project.accent || '#12DDF5';
   const currentIndex = projects.findIndex((item) => item.id === project.id);
   const hasMultiple = projects.length > 1;
+  const videoSrc = project.videoUrl || project.mediaUrl || '';
+  const posterSrc = project.posterUrl || project.thumbnailUrl || '';
+  const liveUrl = project.websiteUrl || project.projectUrl || '';
 
   const handlePrev = () => {
     if (!hasMultiple || currentIndex < 0) return;
@@ -345,7 +378,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
     if (!videoEl) return;
     if (videoEl.paused || videoEl.ended) {
       videoEl.play().catch(() => {
-        // Ignore playback rejection if browser blocks programmatic play
+        // Ignore browser playback rejection
       });
     } else {
       videoEl.pause();
@@ -368,12 +401,14 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
 
     if (videoEl.requestFullscreen) {
       videoEl.requestFullscreen().catch(() => {
-        // Ignore browser rejection if fullscreen is unavailable inside an embedded frame
+        // Ignore rejection if fullscreen is unavailable in an embedded frame
       });
     } else if (typeof videoEl.webkitEnterFullscreen === 'function') {
       videoEl.webkitEnterFullscreen();
     }
   };
+
+  const ModalIcon = getProjectIcon(project);
 
   return (
     <motion.div
@@ -399,12 +434,14 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] tracking-[0.14em] uppercase">
               <span style={{ color: accent }}>{project.category}</span>
-              {project.formatLabel && (
+              {(project.formatLabel || project.projectType) && (
                 <>
                   <span className="text-white/25" aria-hidden="true">
                     ·
                   </span>
-                  <span className="text-[#B8B8C8]">{project.formatLabel}</span>
+                  <span className="text-[#B8B8C8]">
+                    {project.formatLabel || project.projectType}
+                  </span>
                 </>
               )}
               {currentIndex >= 0 && (
@@ -432,7 +469,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
               <>
                 <button
                   type="button"
-                  aria-label="Previous video reel"
+                  aria-label="Previous project"
                   onClick={handlePrev}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#080810] text-white/80 transition-colors hover:border-[#12DDF5] hover:text-[#12DDF5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12DDF5]"
                 >
@@ -440,7 +477,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  aria-label="Next video reel"
+                  aria-label="Next project"
                   onClick={handleNext}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-[#080810] text-white/80 transition-colors hover:border-[#12DDF5] hover:text-[#12DDF5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12DDF5]"
                 >
@@ -451,7 +488,7 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
 
             <button
               type="button"
-              aria-label="Close video viewer"
+              aria-label="Close preview"
               onClick={onClose}
               className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#080810] text-white transition-colors hover:border-[#F02A9B] hover:text-[#F02A9B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12DDF5]"
             >
@@ -462,15 +499,15 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
 
         {/* Scrollable Content Area */}
         <div className="overflow-y-auto">
-          {/* Video Stage */}
+          {/* Media Stage */}
           <div className="relative flex items-center justify-center border-b border-white/10 bg-[#080810] p-4 sm:p-6">
-            {project.mediaUrl && !videoError ? (
+            {videoSrc && !videoError ? (
               <div className="flex w-full flex-col items-center">
                 <video
                   key={project.id}
                   ref={videoRef}
-                  src={project.mediaUrl}
-                  poster={project.posterUrl || undefined}
+                  src={videoSrc}
+                  poster={posterSrc || undefined}
                   controls
                   controlsList="nodownload"
                   playsInline
@@ -532,65 +569,81 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
                   </button>
                 </div>
               </div>
+            ) : posterSrc ? (
+              <img
+                src={posterSrc}
+                alt={project.thumbnailAlt || project.title}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="max-h-[60vh] w-auto max-w-full rounded-xl border border-white/12 bg-black object-contain shadow-[0_24px_64px_-16px_rgba(0,0,0,0.9)]"
+              />
             ) : (
               <div className="flex w-full max-w-md flex-col items-center justify-center rounded-xl border border-white/10 bg-[#0D0D18] px-6 py-14 text-center">
                 <span
                   className="flex h-12 w-12 items-center justify-center rounded-xl border bg-[#080810]"
                   style={{ borderColor: `${accent}55` }}
                 >
-                  <Film className="h-5 w-5" style={{ color: accent }} />
+                  <ModalIcon className="h-5 w-5" style={{ color: accent }} />
                 </span>
                 <p className="mt-4 font-display text-lg font-semibold text-white">
-                  Ready for MP4 Upload
+                  {videoError ? 'Video Playback Unavailable' : project.title}
                 </p>
                 <p className="mt-2 text-sm leading-relaxed text-[#B8B8C8]">
-                  This reel slot is wired and ready for click-to-play playback with
-                  sound and fullscreen controls once the file is placed in{' '}
-                  <code className="rounded bg-[#080810] px-1.5 py-0.5 font-mono text-xs text-[#12DDF5]">
-                    public/videos/
-                  </code>
-                  .
+                  {videoError
+                    ? 'The video source could not be loaded in this browser.'
+                    : project.description}
                 </p>
-                {project.filename && (
-                  <p className="mt-3 max-w-full break-all rounded-lg border border-white/10 bg-[#080810] px-3 py-2 font-mono text-[11px] text-[#B8B8C8]">
-                    {project.filename}
-                  </p>
-                )}
               </div>
             )}
           </div>
 
           {/* Modal Footer Details & CTA */}
-          <div className="flex flex-col justify-between gap-6 p-5 sm:flex-row sm:items-center sm:p-7">
+          <div className="flex flex-col justify-between gap-6 p-5 sm:flex-row sm:items-end sm:p-7">
             <div className="max-w-xl">
               <p className="text-sm leading-relaxed text-[#B8B8C8]">
                 {project.description}
               </p>
-              {project.categories && project.categories.length > 0 && (
+
+              {project.techStack && project.techStack.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {project.categories.map((cat) => (
+                  {project.techStack.map((tech) => (
                     <span
-                      key={cat}
+                      key={tech}
                       className="rounded-md border border-white/12 bg-[#080810] px-2.5 py-1 font-mono text-[10px] tracking-[0.08em] text-[#B8B8C8] uppercase"
                     >
-                      {cat}
+                      {tech}
                     </span>
                   ))}
                 </div>
               )}
             </div>
 
-            <MagneticButton
-              variant="primary"
-              onClick={() => {
-                const title = project.title;
-                onClose();
-                onStartSimilar(title);
-              }}
-            >
-              <span>Start a Similar Project</span>
-              <ArrowUpRight className="h-4 w-4" />
-            </MagneticButton>
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              {liveUrl && (
+                <a
+                  href={liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#12DDF5]/40 bg-[#080810] px-5 py-3 text-xs font-semibold tracking-[0.12em] text-white uppercase transition-colors hover:border-[#12DDF5] hover:text-[#12DDF5]"
+                >
+                  <span>Visit Live</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-[#12DDF5]" />
+                </a>
+              )}
+
+              <MagneticButton
+                variant="primary"
+                onClick={() => {
+                  const title = project.title;
+                  onClose();
+                  onStartSimilar(title);
+                }}
+              >
+                <span>Start a Similar Project</span>
+                <ArrowUpRight className="h-4 w-4" />
+              </MagneticButton>
+            </div>
           </div>
         </div>
       </motion.div>
@@ -601,10 +654,41 @@ const ShowreelModal: React.FC<ShowreelModalProps> = ({
 export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onStartWithProject,
 }) => {
+  // Initialize immediately with the 12 verified static reels so visitors never see an empty flash
+  const [projects, setProjects] = useState<PortfolioProject[]>(() =>
+    getNormalizedStaticProjects()
+  );
   const [selectedFilter, setSelectedFilter] = useState<PortfolioFilter>('All');
   const [selectedProject, setSelectedProject] = useState<PortfolioProject | null>(null);
 
-  const visibleProjects = PORTFOLIO_PROJECTS.filter((project) =>
+  // Sync published projects from Firestore (keeps static 12-reel fallback if empty or offline)
+  useEffect(() => {
+    let active = true;
+    fetchPublishedProjects().then(({ projects: loaded }) => {
+      if (active && loaded.length > 0) {
+        setProjects(loaded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Dynamically include extended category tabs once published projects exist in those categories
+  const filters = useMemo<PortfolioFilter[]>(() => {
+    const activeExtras = EXTRA_CATEGORY_FILTERS.filter((cat) =>
+      projects.some((p) => matchesFilter(p, cat))
+    );
+    return [...BASE_FILTERS, ...activeExtras];
+  }, [projects]);
+
+  useEffect(() => {
+    if (!filters.includes(selectedFilter)) {
+      setSelectedFilter('All');
+    }
+  }, [filters, selectedFilter]);
+
+  const visibleProjects = projects.filter((project) =>
     matchesFilter(project, selectedFilter)
   );
 
@@ -650,17 +734,17 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
             <p className="shrink-0 font-mono text-xs tabular-nums tracking-[0.12em] text-[#B8B8C8] uppercase">
               {String(visibleProjects.length).padStart(2, '0')}{' '}
-              {visibleProjects.length === 1 ? 'Reel' : 'Reels'}
+              {visibleProjects.length === 1 ? 'Project' : 'Projects'}
             </p>
           </div>
 
-          {/* 6-Category Filter Tabs */}
+          {/* Dynamic Category Filter Tabs */}
           <div
             role="tablist"
-            aria-label="Filter showreel videos by category"
+            aria-label="Filter showreel projects by category"
             className="flex w-full flex-wrap items-center gap-2 border-b border-white/10 pb-4"
           >
-            {FILTERS.map((filter) => {
+            {filters.map((filter) => {
               const active = selectedFilter === filter;
               return (
                 <button
@@ -687,7 +771,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
           </div>
         </motion.div>
 
-        {/* Responsive Symmetrical Reel Grid (1 / 2 / 3 / 4 columns for 12 reels) */}
+        {/* Responsive Symmetrical Grid */}
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <AnimatePresence mode="popLayout">
             {visibleProjects.map((project, index) => (
@@ -702,7 +786,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
         </div>
       </div>
 
-      {/* Fullscreen-Capable Click-to-Play Video Viewer */}
+      {/* Fullscreen-Capable Viewer Modal */}
       <AnimatePresence>
         {selectedProject && (
           <ShowreelModal

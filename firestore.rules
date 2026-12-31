@@ -1,0 +1,222 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verified admin check — enforces both email match and verified Google token
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'aurawebstudio.team@gmail.com';
+    }
+
+    // Path ID hardening against ID poisoning attacks
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Allow empty string, single-slash root-relative path (/...), or https:// URL (RE2-safe)
+    function isValidMediaUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (
+          url == ''
+          || url.matches('^/[^/\\s][^\\s]*$')
+          || url.matches('^https://[^\\s]+$')
+        );
+    }
+
+    // Allow empty string or https:// URL for live website/demo links
+    function isValidWebsiteUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url == '' || url.matches('^https://[^\\s]+$'));
+    }
+
+    function isValidHexColor(color) {
+      return color is string
+        && color.size() == 7
+        && color.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidProjectType(t) {
+      return t in [
+        'AI UGC Videos',
+        'Product Advertisements',
+        'Websites',
+        'AI Solutions',
+        'Mobile Applications',
+        'Creative Experiments'
+      ];
+    }
+
+    function isValidCategory(c) {
+      return c in [
+        'AI UGC',
+        'Product Advertisements',
+        'Beauty & Skincare',
+        'Jewellery & Luxury',
+        'Food & Lifestyle',
+        'Websites',
+        'AI Solutions',
+        'Mobile Applications',
+        'Creative Experiments'
+      ];
+    }
+
+    function hasValidOptionalMedia(data) {
+      return (!('videoUrl' in data) || isValidMediaUrl(data.videoUrl))
+        && (!('websiteUrl' in data) || isValidWebsiteUrl(data.websiteUrl))
+        && (!('thumbnailUrl' in data) || isValidMediaUrl(data.thumbnailUrl))
+        && (!('duration' in data) || (data.duration is string && data.duration.size() <= 20))
+        && (!('formatLabel' in data) || (data.formatLabel is string && data.formatLabel.size() <= 40))
+        && (!('accent' in data) || isValidHexColor(data.accent));
+    }
+
+    function hasValidTechStack(data) {
+      return !('techStack' in data) || (
+        data.techStack is list
+        && data.techStack.size() <= 12
+        && (data.techStack.size() == 0 || (data.techStack[0] is string && data.techStack[0].size() <= 60))
+      );
+    }
+
+    // Validation blueprint called on both create and update
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'title',
+          'projectType',
+          'category',
+          'categories',
+          'description',
+          'featured',
+          'status',
+          'sortOrder',
+          'authorId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'projectType',
+          'category',
+          'categories',
+          'description',
+          'videoUrl',
+          'websiteUrl',
+          'thumbnailUrl',
+          'techStack',
+          'duration',
+          'formatLabel',
+          'accent',
+          'featured',
+          'status',
+          'sortOrder',
+          'authorId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.projectType is string && isValidProjectType(data.projectType)
+        && data.category is string && isValidCategory(data.category)
+        && data.categories is list
+        && data.categories.size() >= 1
+        && data.categories.size() <= 6
+        && data.categories[0] is string
+        && data.categories.hasOnly([
+          'AI UGC',
+          'Product Advertisements',
+          'Beauty & Skincare',
+          'Jewellery & Luxury',
+          'Food & Lifestyle',
+          'Websites',
+          'AI Solutions',
+          'Mobile Applications',
+          'Creative Experiments'
+        ])
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
+        && hasValidOptionalMedia(data)
+        && hasValidTechStack(data)
+        && data.featured is bool
+        && data.status is string && data.status in ['published', 'draft']
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100000
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /projects/{projectId} {
+      // Public visitors may read only published projects; verified admin may read drafts too
+      allow get: if isValidId(projectId)
+        && (existing().status == 'published' || isAdmin());
+
+      // Query-enforced list rule: prevents scraping drafts without verified admin identity
+      allow list: if existing().status == 'published' || isAdmin();
+
+      // Strict admin-only create with identity & server timestamp enforcement
+      allow create: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Strict admin-only action-based update with validation wrapper and immutable fields
+      allow update: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: toggle draft/published visibility
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          // Action: toggle featured state
+          || incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'updatedAt'])
+          // Action: reorder project position
+          || incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+          // Action: full content update
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'projectType',
+            'category',
+            'categories',
+            'description',
+            'videoUrl',
+            'websiteUrl',
+            'thumbnailUrl',
+            'techStack',
+            'duration',
+            'formatLabel',
+            'accent',
+            'featured',
+            'status',
+            'sortOrder',
+            'updatedAt'
+          ])
+        );
+
+      // Strict admin-only delete
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+  }
+}
